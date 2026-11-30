@@ -1,10 +1,11 @@
-# SETTFILE
+<div align="center">
+
+# ⚡SETTFile
 
 Multi-provider file upload aggregator with automatic failover.
 
-<p align="center">
-  <a href="https://settfile.onrender.com/"><strong>SETT File</strong></a>
-</p>
+<p><a href="https://settfile.onrender.com/"><strong>SETT File</strong></a></p>
+</div> 
 
 ## Features
 

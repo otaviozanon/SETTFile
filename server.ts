@@ -2,10 +2,18 @@ import http from "http";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import { clientIp, createRateLimiter } from "./api/_rateLimit";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isDev = !process.argv.includes("--prod");
 const PORT = parseInt(process.env.PORT || "3000", 10);
+const TRUST_PROXY = process.env.TRUST_PROXY === "1";
+
+const limiter = createRateLimiter(
+  parseInt(process.env.UPLOADS_PER_HOUR || "60", 10),
+  parseInt(process.env.MAX_ACTIVE_UPLOADS || "2", 10),
+);
+setInterval(limiter.prune, 10 * 60 * 1000).unref();
 
 const MIME: Record<string, string> = {
   ".html": "text/html",
@@ -19,12 +27,17 @@ const MIME: Record<string, string> = {
   ".ico": "image/x-icon",
 };
 
-function serveStatic(res: http.ServerResponse, filePath: string) {
+async function serveStatic(
+  res: http.ServerResponse,
+  filePath: string,
+  cacheControl: string,
+) {
   try {
-    const ext = path.extname(filePath);
-    const data = fs.readFileSync(filePath);
+    const data = await fs.promises.readFile(filePath);
     res.writeHead(200, {
-      "Content-Type": MIME[ext] || "application/octet-stream",
+      "Content-Type":
+        MIME[path.extname(filePath)] || "application/octet-stream",
+      "Cache-Control": cacheControl,
     });
     res.end(data);
   } catch {
@@ -38,13 +51,15 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse) {
   const route = url.split("?")[0];
 
   const routeMap: Record<string, string> = {
+    "/api/catbox": "./api/catbox.ts",
     "/api/filebin": "./api/filebin.ts",
     "/api/freeimage": "./api/freeimage.ts",
     "/api/gofile": "./api/gofile.ts",
+    "/api/litterbox": "./api/litterbox.ts",
     "/api/safenote": "./api/safenote.ts",
+    "/api/stocare": "./api/stocare.ts",
     "/api/tmpfiles": "./api/tmpfiles.ts",
     "/api/ufile": "./api/ufile.ts",
-    "/api/uguu": "./api/uguu.ts",
   };
 
   const handlerPath = routeMap[route];
@@ -53,6 +68,18 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse) {
     res.end(JSON.stringify({ success: false, error: "API route not found" }));
     return;
   }
+
+  const slot = limiter.acquire(clientIp(req, TRUST_PROXY));
+  if (!slot.ok) {
+    res.writeHead(429, {
+      "Content-Type": "application/json",
+      "Retry-After": String(slot.retryAfterSec),
+    });
+    res.end(JSON.stringify({ success: false, error: slot.error }));
+    req.resume();
+    return;
+  }
+  res.on("close", slot.release);
 
   try {
     const mod = await import(handlerPath);
@@ -63,28 +90,42 @@ async function handleApi(req: http.IncomingMessage, res: http.ServerResponse) {
     }
 
     await handler(req, res);
-  } catch (err: any) {
+  } catch (err) {
     console.error(`[server] API ${route} error:`, err);
     if (!res.headersSent) {
       res.writeHead(500, { "Content-Type": "application/json" });
       res.end(
         JSON.stringify({
           success: false,
-          error: err.message || "Internal server error",
+          error:
+            (err instanceof Error && err.message) || "Internal server error",
         }),
       );
     }
   }
 }
 
-function serveSPA(dir: string, res: http.ServerResponse, reqUrl: string) {
-  const ext = path.extname(reqUrl);
-  if (ext && MIME[ext]) {
-    if (serveStatic(res, path.join(dir, reqUrl))) return;
+async function serveSPA(dir: string, res: http.ServerResponse, reqUrl: string) {
+  let pathname = reqUrl.split("?")[0];
+  try {
+    pathname = decodeURIComponent(pathname);
+  } catch {
+    // keep raw pathname
   }
 
-  if (serveStatic(res, path.join(dir, reqUrl, "index.html"))) return;
-  serveStatic(res, path.join(dir, "index.html"));
+  // Resolve inside dist/ only, blocking "../" path traversal.
+  const filePath = path.resolve(dir, "." + pathname);
+  if (filePath.startsWith(dir + path.sep) && MIME[path.extname(filePath)]) {
+    const cache = pathname.startsWith("/assets/")
+      ? "public, max-age=31536000, immutable"
+      : "no-cache";
+    if (await serveStatic(res, filePath, cache)) return;
+  }
+
+  if (!(await serveStatic(res, path.join(dir, "index.html"), "no-cache"))) {
+    res.writeHead(404);
+    res.end("Not found");
+  }
 }
 
 async function start() {
@@ -126,7 +167,7 @@ async function start() {
         if (url.startsWith("/api/")) {
           handleApi(req, res);
         } else {
-          serveSPA(distDir, res, url === "/" ? "index.html" : url);
+          serveSPA(distDir, res, url);
         }
       })
       .listen(PORT, () => {

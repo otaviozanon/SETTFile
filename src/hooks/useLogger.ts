@@ -7,46 +7,26 @@ export interface LogEntry {
   level: "info" | "success" | "error" | "warning";
 }
 
-interface UseLoggerOptions {
-  maxLogs?: number;
-  timestampFormat?: "time" | "datetime";
-}
+let nextId = 0;
 
-export function useLogger(options: UseLoggerOptions = {}) {
-  const { maxLogs = 50, timestampFormat = "time" } = options;
+export function useLogger(maxLogs = 50) {
   const [logs, setLogs] = useState<LogEntry[]>([]);
 
   const addLog = useCallback(
     (message: string, level: LogEntry["level"] = "info") => {
-      const timestamp =
-        timestampFormat === "datetime"
-          ? new Date().toLocaleString("en-US", { hour12: false })
-          : new Date().toLocaleTimeString("en-US", { hour12: false });
-
       const entry: LogEntry = {
-        id: `${Date.now()}-${Math.random()}`,
-        timestamp,
+        id: String(nextId++),
+        timestamp: new Date().toLocaleTimeString("en-US", { hour12: false }),
         message,
         level,
       };
 
       setLogs((prev) => [entry, ...prev].slice(0, maxLogs));
     },
-    [maxLogs, timestampFormat],
+    [maxLogs],
   );
 
-  const clearLogs = useCallback(() => {
-    setLogs([]);
-  }, []);
+  const clearLogs = useCallback(() => setLogs([]), []);
 
-  const clearLogsAnimated = useCallback(() => {
-    setLogs([]);
-  }, []);
-
-  return {
-    logs,
-    addLog,
-    clearLogs,
-    clearLogsAnimated,
-  };
+  return { logs, addLog, clearLogs };
 }

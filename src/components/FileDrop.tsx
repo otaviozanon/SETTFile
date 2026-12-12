@@ -1,4 +1,5 @@
-import React, { useRef } from "react";
+import React from "react";
+import { Upload } from "lucide-react";
 
 interface Props {
   dragActive: boolean;
@@ -16,8 +17,6 @@ export const FileDrop = React.memo<Props>(
     handleDragOver,
     handleDragLeave,
   }) => {
-    const fileInputRef = useRef<HTMLInputElement>(null);
-
     return (
       <div
         className={`file-drop ${dragActive ? "active" : ""}`}
@@ -27,8 +26,8 @@ export const FileDrop = React.memo<Props>(
         title="Click or drag a file"
       >
         <input
-          ref={fileInputRef}
           type="file"
+          aria-label="Select a file to upload"
           style={{
             position: "absolute",
             inset: 0,
@@ -41,7 +40,11 @@ export const FileDrop = React.memo<Props>(
             e.target.files?.[0] && handleFileSelect(e.target.files[0])
           }
         />
-        <div>Drag a file here or click to select</div>
+        <Upload className="file-drop-icon" size={22} aria-hidden="true" />
+        <div>
+          <span className="prompt">$</span> drop a file here or click to select
+        </div>
+        <div className="file-drop-hint">up to 10 GB · auto host selection</div>
       </div>
     );
   },

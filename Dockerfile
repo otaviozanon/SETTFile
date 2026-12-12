@@ -1,17 +1,18 @@
-FROM node:20-alpine
-
+FROM node:24-alpine AS build
 WORKDIR /app
-
 COPY package*.json ./
-
 RUN npm ci
-
 COPY . .
-
 RUN npm run build
 
-EXPOSE 3000
-
+FROM node:24-alpine
+WORKDIR /app
 ENV NODE_ENV=production
-
-CMD ["npm", "start"]
+COPY package*.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+COPY --from=build /app/dist ./dist
+COPY server.ts ./
+COPY api ./api
+USER node
+EXPOSE 3000
+CMD ["node", "--import", "tsx", "server.ts", "--prod"]

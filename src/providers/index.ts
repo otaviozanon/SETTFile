@@ -1,71 +1,69 @@
-import { uploadToFilebin } from "./filebin";
-import { uploadToFreeimage } from "./freeimage";
-import { uploadToGofile } from "./gofile";
-import { uploadToSafeNote } from "./safenote";
-import { uploadToTmpfiles } from "./tmpfiles";
-import { uploadToUfile } from "./ufile";
-import { uploadToUguu } from "./uguu";
+import { createProxyUpload } from "./base";
 
 export interface Provider {
   id: string;
   name: string;
   maxMB: number;
   expire: string;
-  upload?: (
+  imageOnly?: boolean;
+  upload: (
     file: File,
     signal?: AbortSignal,
     onProgress?: (percent: number) => void,
   ) => Promise<string>;
 }
 
+const provider = (
+  id: string,
+  name: string,
+  maxMB: number,
+  expire: string,
+  extra: Partial<Provider> = {},
+): Provider => ({
+  id,
+  name,
+  maxMB,
+  expire,
+  upload: createProxyUpload(id, name),
+  ...extra,
+});
+
 export const PROVIDERS: Provider[] = [
-  {
-    id: "freeimage",
-    name: "Freeimage.host",
-    maxMB: 64,
-    expire: "Indefinite",
-    upload: uploadToFreeimage,
-  },
-  {
-    id: "tmpfiles",
-    name: "tmpfiles.org",
-    maxMB: 100,
-    expire: "1-48 hours", // Configurable: 60min default, up to 48h
-    upload: uploadToTmpfiles,
-  },
-  {
-    id: "filebin",
-    name: "Filebin.net",
-    maxMB: 100,
-    expire: "7 days",
-    upload: uploadToFilebin,
-  },
-  {
-    id: "safenote",
-    name: "SafeNote.co",
-    maxMB: 100,
-    expire: "Up to 30 days", // Configurable: 1h to 30 days
-    upload: uploadToSafeNote,
-  },
-  {
-    id: "ufile",
-    name: "Ufile.io",
-    maxMB: 5120, // 5 GB
-    expire: "30 days", // Free tier: 30 days, Pro: indefinite
-    upload: uploadToUfile,
-  },
-  {
-    id: "gofile",
-    name: "gofile.io",
-    maxMB: 10240, // 10 GB
-    expire: "Inactive cleanup", // Files removed after period of inactivity (free tier)
-    upload: uploadToGofile,
-  },
-  {
-    id: "uguu",
-    name: "Uguu.se",
-    maxMB: 128, // 128 MB
-    expire: "3 hours", // Fixed 3 hours
-    upload: uploadToUguu,
-  },
+  provider("freeimage", "Freeimage.host", 64, "Indefinite", {
+    imageOnly: true,
+  }),
+  provider("tmpfiles", "tmpfiles.org", 100, "1 hour"), // expire field: 60s-48h
+  provider("filebin", "Filebin.net", 100, "7 days"),
+  provider("safenote", "SafeNote.co", 100, "72 hours"), // lifetime field: 1h-30 days
+  provider("stocare", "sto.care", 100, "7 days"),
+  provider("catbox", "catbox.moe", 200, "Indefinite"),
+  provider("litterbox", "Litterbox", 1024, "72 hours"),
+  provider("ufile", "Ufile.io", 5120, "30 days"),
+  provider("gofile", "gofile.io", 10240, "Inactive cleanup"),
 ];
+
+/**
+ * Returns the providers able to receive the file (size, type, not yet tried),
+ * smallest limit first, with the selected provider (if compatible) at the front.
+ */
+export function orderProviders(
+  providers: Provider[],
+  file: Pick<File, "size" | "type">,
+  triedIds: Set<string>,
+  selectedId: string | null,
+): Provider[] {
+  const sizeMB = file.size / (1024 * 1024);
+  const isImage = file.type.startsWith("image/");
+
+  const compatible = providers
+    .filter(
+      (p) =>
+        p.maxMB >= sizeMB && (!p.imageOnly || isImage) && !triedIds.has(p.id),
+    )
+    .sort((a, b) => a.maxMB - b.maxMB);
+
+  const selected = compatible.find((p) => p.id === selectedId);
+  return selected
+    ? [selected, ...compatible.filter((p) => p !== selected)]
+    : compatible;
+}

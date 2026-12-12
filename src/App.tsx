@@ -5,22 +5,17 @@ import { UploadButtons } from "./components/UploadButtons";
 import { ProgressBar } from "./components/ProgressBar";
 import { LogPanel } from "./components/LogPanel";
 import { ProvidersTable } from "./components/ProvidersTable";
-import { Pagination } from "./components/Pagination";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { ResultLink } from "./components/ResultLink";
 import { useFileUpload } from "./hooks/useFileUpload";
 import { useLogger } from "./hooks/useLogger";
-import type { LogEntry } from "./hooks/useLogger";
-import { formatFileSize } from "./utils/validation";
+import { formatFileSize } from "./utils/format";
 import "./App.css";
-import { Download } from "lucide-react";
 
 function App() {
-  const [currentPage, setCurrentPage] = useState(1);
   const [dragActive, setDragActive] = useState(false);
-  const itemsPerPage = 7; // Show 7 providers per page (7 total = 1 page)
 
-  // Use custom hooks for cleaner state management
-  const { logs, addLog, clearLogsAnimated } = useLogger({ maxLogs: 50 });
+  const { logs, addLog, clearLogs } = useLogger(50);
 
   const {
     state: uploadState,
@@ -30,10 +25,8 @@ function App() {
     cancelUpload,
     clearUpload,
     retryWithAnotherProvider,
-    abortControllerRef,
   } = useFileUpload({
-    onLog: (message, level) =>
-      addLog(message, (level as LogEntry["level"]) || "info"),
+    onLog: addLog,
     onSuccess: (result) => {
       addLog(`Upload successful: ${result.url}`, "success");
     },
@@ -50,35 +43,28 @@ function App() {
     );
   }, [uploadState.selectedProviderId]);
 
-  // Memoize file info to prevent unnecessary re-renders
   const fileInfo = useMemo(() => {
-    if (!uploadState.selectedFile) return null;
+    const file = uploadState.selectedFile;
+    if (!file) return null;
 
+    // "README" or ".env" have no extension
+    const dot = file.name.lastIndexOf(".");
     return {
-      name: uploadState.selectedFile.name,
-      size: formatFileSize(uploadState.selectedFile.size),
-      type: uploadState.selectedFile.type || "unknown",
-      extension:
-        uploadState.selectedFile.name.split(".").pop()?.toUpperCase() || "N/A",
+      name: file.name,
+      size: formatFileSize(file.size),
+      type: file.type || "unknown",
+      extension: dot > 0 ? file.name.slice(dot + 1).toUpperCase() : "none",
     };
   }, [uploadState.selectedFile]);
-
-  // Memoize handlers to prevent re-creation on every render
-  const handleFileSelect = useCallback(
-    (file: File) => {
-      selectFile(file);
-    },
-    [selectFile],
-  );
 
   const handleDrop = useCallback(
     (e: React.DragEvent) => {
       e.preventDefault();
       setDragActive(false);
       const file = e.dataTransfer.files[0];
-      if (file) handleFileSelect(file);
+      if (file) selectFile(file);
     },
-    [handleFileSelect],
+    [selectFile],
   );
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
@@ -91,89 +77,87 @@ function App() {
     setDragActive(false);
   }, []);
 
-  // Memoize paginated providers
-  const paginatedProviders = useMemo(() => {
-    return PROVIDERS.slice(
-      (currentPage - 1) * itemsPerPage,
-      currentPage * itemsPerPage,
-    );
-  }, [currentPage, itemsPerPage]);
-
-  const totalPages = useMemo(() => {
-    return Math.ceil(PROVIDERS.length / itemsPerPage);
-  }, [itemsPerPage]);
-
   return (
     <ErrorBoundary>
-      <div className="app-container">
-        <h1>settfile - smart uploader</h1>
-
-        <FileDrop
-          dragActive={dragActive}
-          handleFileSelect={handleFileSelect}
-          handleDrop={handleDrop}
-          handleDragOver={handleDragOver}
-          handleDragLeave={handleDragLeave}
-        />
-
-        {fileInfo && (
-          <div className="file-info">
-            <span>Name: {fileInfo.name}</span>
-            <span>Size: {fileInfo.size}</span>
-            <span>Type: {fileInfo.type}</span>
-            <span>Extension: {fileInfo.extension}</span>
+      <div className="window">
+        <header className="titlebar">
+          <div className="titlebar-tab">
+            <span className="titlebar-icon" aria-hidden="true">
+              &gt;_
+            </span>
+            <h1 className="titlebar-title">settfile</h1>
           </div>
-        )}
-
-        <UploadButtons
-          uploading={uploadState.uploading}
-          selectedFile={uploadState.selectedFile}
-          handleUpload={upload}
-          abortControllerRef={abortControllerRef}
-          handleCancel={cancelUpload}
-          currentAttempt={uploadState.currentAttempt}
-          clearUpload={clearUpload}
-          uploadResult={uploadState.uploadResult}
-          handleUploadAnotherHost={retryWithAnotherProvider}
-        />
-
-        <ProgressBar progress={uploadState.progress} />
-        <div className="status-text">{uploadState.statusText}</div>
-
-        {uploadState.uploadResult && (
-          <div className="download-link">
-            <a
-              href={uploadState.uploadResult.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="download-button"
-            >
-              <Download size={16} style={{ marginRight: "6px" }} />
-              Download
-              <span className="expire-text">
-                (expires: {uploadState.uploadResult.expire})
-              </span>
-            </a>
+          <span className="titlebar-sub">multi-host smart uploader</span>
+          <div className="titlebar-controls" aria-hidden="true">
+            <span>─</span>
+            <span>☐</span>
+            <span>✕</span>
           </div>
-        )}
+        </header>
 
-        <LogPanel logs={logs} onClear={clearLogsAnimated} />
+        <main className="window-body">
+          <div className="column column-upload">
+            <FileDrop
+              dragActive={dragActive}
+              handleFileSelect={selectFile}
+              handleDrop={handleDrop}
+              handleDragOver={handleDragOver}
+              handleDragLeave={handleDragLeave}
+            />
 
-        <div className="selected-host-info">
-          Target Host: <strong>{selectedProviderName}</strong>
-        </div>
+            {fileInfo && (
+              <div className="file-info">
+                <span className="pill-name" title={fileInfo.name}>
+                  <b>name</b>{" "}
+                  <span className="pill-value">{fileInfo.name}</span>
+                </span>
+                <span>
+                  <b>size</b> {fileInfo.size}
+                </span>
+                <span title={fileInfo.type}>
+                  <b>type</b>{" "}
+                  <span className="pill-value">{fileInfo.type}</span>
+                </span>
+                <span title={fileInfo.extension}>
+                  <b>ext</b>{" "}
+                  <span className="pill-value">{fileInfo.extension}</span>
+                </span>
+              </div>
+            )}
 
-        <ProvidersTable
-          providers={paginatedProviders}
-          selectedProviderId={uploadState.selectedProviderId}
-          onSelectProvider={setSelectedProviderId}
-        />
+            <UploadButtons
+              uploading={uploadState.uploading}
+              selectedFile={uploadState.selectedFile}
+              handleUpload={upload}
+              handleCancel={cancelUpload}
+              currentAttempt={uploadState.currentAttempt}
+              clearUpload={clearUpload}
+              uploadResult={uploadState.uploadResult}
+              handleUploadAnotherHost={retryWithAnotherProvider}
+            />
 
-        <Pagination
-          currentPage={currentPage}
-          totalPages={totalPages}
-          setCurrentPage={setCurrentPage}
-        />
+            <ProgressBar progress={uploadState.progress} />
+            <div className="status-text">{uploadState.statusText}</div>
+
+            {uploadState.uploadResult && (
+              <ResultLink result={uploadState.uploadResult} />
+            )}
+
+            <LogPanel logs={logs} onClear={clearLogs} />
+          </div>
+
+          <aside className="column column-hosts">
+            <ProvidersTable
+              providers={PROVIDERS}
+              selectedProviderId={uploadState.selectedProviderId}
+              onSelectProvider={setSelectedProviderId}
+            />
+
+            <div className="selected-host-info">
+              Target Host: <strong>{selectedProviderName}</strong>
+            </div>
+          </aside>
+        </main>
       </div>
     </ErrorBoundary>
   );

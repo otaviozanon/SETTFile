@@ -5,7 +5,6 @@ interface Props {
   uploading: boolean;
   selectedFile: File | null;
   handleUpload: () => void;
-  abortControllerRef: React.MutableRefObject<AbortController | null>;
   handleCancel: () => void;
   currentAttempt: string;
   clearUpload: () => void;
@@ -24,8 +23,7 @@ export const UploadButtons = React.memo<Props>(
     uploadResult,
     handleUploadAnotherHost,
   }) => {
-
-  const handleCancelClick = () => {
+    const handleCancelClick = () => {
       if (uploadResult) {
         clearUpload();
       } else {
@@ -36,7 +34,7 @@ export const UploadButtons = React.memo<Props>(
     return (
       <div className="upload-buttons">
         <button
-          className="cs-btn"
+          className="btn btn-primary"
           onClick={handleUpload}
           disabled={uploading || !selectedFile}
           aria-label="Upload file"
@@ -45,7 +43,7 @@ export const UploadButtons = React.memo<Props>(
         </button>
 
         <button
-          className="cs-btn cancel-btn"
+          className="btn btn-danger"
           onClick={handleCancelClick}
           disabled={!uploading && !uploadResult}
           aria-label={uploadResult ? "Clear upload" : "Cancel upload"}
@@ -55,7 +53,7 @@ export const UploadButtons = React.memo<Props>(
 
         {uploadResult && handleUploadAnotherHost && (
           <button
-            className="cs-btn alt-host-btn"
+            className="btn"
             onClick={handleUploadAnotherHost}
             disabled={uploading}
             aria-label="Try another provider"

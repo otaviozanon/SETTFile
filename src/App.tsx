@@ -85,7 +85,7 @@ function App() {
             <span className="titlebar-icon" aria-hidden="true">
               &gt;_
             </span>
-            <h1 className="titlebar-title">settfile</h1>
+            <h1 className="titlebar-title">SETTFile</h1>
           </div>
           <span className="titlebar-sub">multi-host smart uploader</span>
           <div className="titlebar-controls" aria-hidden="true">
